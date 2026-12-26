@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sprlookup",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // global_fetch_strictly_public stops job-link fetches from reaching private addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "vars": {
+    "PUBLIC_URL": "https://sprlookup.com",
+    "EMAIL_FROM": "signin@sprlookup.com",
+    // "mock" serves made-up people and spends nothing. Set to "live" once TREG_TOKEN is stored.
+    "DATA_MODE": "live",
+    "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  // Secrets, stored with `wrangler secret put NAME` and never committed:
+  // TREG_TOKEN, HASH_KEY, ADMIN_EMAIL
+  // The home screen's photo, styles and script.
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sprlookup", "database_id": "2f05f960-d56b-43fd-9b05-bc9ef9c90720", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "d93ca7fff30b4cbbb11537b8d3d88cd7" }],
+  "ai": { "binding": "AI" },
+  "send_email": [{ "name": "EMAIL" }],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "send_metrics": false
+}

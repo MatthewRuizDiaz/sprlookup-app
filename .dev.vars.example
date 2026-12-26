@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local runs. Never commit .dev.vars.
+# Locally, emails are not sent. `npm run dev` prints the path of a file holding each one.
+# Keeps local runs on made-up people, with nothing spent.
+DATA_MODE=mock
+HASH_KEY=any-long-random-string
+ADMIN_EMAIL=
+TREG_TOKEN=
