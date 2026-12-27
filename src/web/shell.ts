@@ -22,10 +22,11 @@ export const item = (href: string, title: string, detail?: string) =>
 
 export const heading = (text: string) => html`<p class="heading">${text}</p>`;
 
-export const PRIVACY = [
+export const REMOVAL = [
   item('/remove', 'Remove yourself', 'No account needed'),
   item('/remove/manual', 'Request by hand', 'If you have no work email'),
 ];
+export const PRIVACY = [item('/privacy', 'What we save', 'And who sees it'), ...REMOVAL];
 
 /** One set of choices the glass box can show. A header link opens it by name. */
 export const view = (name: string, content: Html | Html[]) => html`<div class="view" data-view="${name}">${content}</div>`;
@@ -87,6 +88,8 @@ export interface PageOptions {
   screen: Screen;
   /** The signed-in user's name, or null. */
   userName: string | null;
+  /** True once they have marked someone, which adds the Contacted link. */
+  contacted?: boolean;
   status?: number;
   /** A wider box, for the report. */
   wide?: boolean;
@@ -95,7 +98,7 @@ export interface PageOptions {
 const signOut = html`<form method="post" action="/signout"><button class="item">Sign out</button></form>`;
 
 /** Every screen after the front one: its content in one box of glass. */
-export function page({ title, screen, userName, status, wide }: PageOptions, body: Html): Response {
+export function page({ title, screen, userName, contacted, status, wide }: PageOptions, body: Html): Response {
   const account = [item('/background', 'Your background'), signOut];
   const privacy = html`<a class="trigger" data-i="3" href="/remove" data-panel="privacy" data-hover>Privacy</a>`;
   return shell({
@@ -103,7 +106,7 @@ export function page({ title, screen, userName, status, wide }: PageOptions, bod
     screen,
     status,
     nav: userName
-      ? [html`<a class="trigger" data-i="1" href="/">New search</a><a class="trigger" data-i="2" href="/background">Your background</a>`, privacy]
+      ? [html`<a class="trigger" data-i="1" href="/">New search</a><a class="trigger" data-i="2" href="/background">Your background</a>${contacted && html`<a class="trigger" data-i="2" href="/contacted">Contacted</a>`}`, privacy]
       : privacy,
     actions: [
       html`<a class="trigger only-small" href="/remove" data-panel="all">Menu</a>`,
@@ -115,7 +118,9 @@ export function page({ title, screen, userName, status, wide }: PageOptions, bod
       view('privacy', PRIVACY),
       view('account', account),
       view('all', [
-        ...(userName ? [item('/', 'New search'), ...account] : [item('/signin', 'Sign in')]),
+        ...(userName
+          ? [item('/', 'New search'), ...account.slice(0, 1), ...(contacted ? [item('/contacted', 'Contacted')] : []), ...account.slice(1)]
+          : [item('/signin', 'Sign in')]),
         heading('Privacy'),
         ...PRIVACY,
       ]),

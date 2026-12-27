@@ -43,7 +43,7 @@ describe('company names', () => {
         return { data: endpoint.id === ENDPOINTS.companySearch.id ? similar : mockAnswer(endpoint, params), costMicro: 0 };
       },
     };
-    const result = await findPeople({ ...testEnv, ...env }, 'u-match', { input: 'Zyx', reason: 'sales' }, { treg });
+    const result = await findPeople({ ...testEnv, ...env }, 'u-match', { input: 'Zyx' }, { treg });
     expect(result.status).toBe('company_not_found');
     expect(called).toEqual([ENDPOINTS.companySearch.id]);
   });

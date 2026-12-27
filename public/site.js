@@ -32,11 +32,6 @@
       for (let node = row; node && node !== list; node = node.offsetParent) top += node.offsetTop;
       hl.style.transform = `translateY(${top}px)`;
       hl.style.height = `${row.offsetHeight}px`;
-      // The reasons stand in two columns, so there it slides across as well.
-      if (list.matches('.why')) {
-        hl.style.left = `${row.offsetLeft}px`;
-        hl.style.width = `${row.offsetWidth}px`;
-      }
       hl.style.opacity = '1';
     };
     list.addEventListener('pointerover', move);
@@ -47,8 +42,84 @@
     [...view.children].forEach((child, i) => child.style.setProperty('--i', i));
     highlight(view, '.item');
   }
-  for (const list of document.querySelectorAll('.people, .why')) highlight(list, 'li:not(.hl)');
+  for (const list of document.querySelectorAll('.people:not(.opens)')) highlight(list, 'li:not(.hl)');
   for (const body of document.querySelectorAll('.sheet-body')) [...body.children].forEach((child, i) => child.style.setProperty('--i', i));
+
+  /* A note saves itself: shortly after typing stops, on leaving it, and on leaving the page. */
+  for (const form of document.querySelectorAll('form.note')) {
+    const box = form.querySelector('textarea');
+    const status = form.querySelector('.saved');
+    const preview = form.closest('details')?.querySelector('.preview');
+    form.querySelector('button').hidden = true;
+    let kept = box.value;
+    let timer;
+    const save = () => {
+      clearTimeout(timer);
+      const value = box.value;
+      if (value === kept) return;
+      kept = value;
+      fetch(form.action, { method: 'POST', headers: { 'X-Autosave': '1' }, body: new URLSearchParams(new FormData(form)), keepalive: true })
+        .then((response) => {
+          if (response.status !== 204) throw new Error();
+          status.textContent = 'Saved';
+          if (preview) preview.textContent = value.length > 90 ? `${value.slice(0, 89)}…` : value;
+        })
+        .catch(() => {
+          kept = null;
+          status.textContent = 'Not saved';
+          form.querySelector('button').hidden = false;
+        });
+    };
+    box.addEventListener('input', () => { status.textContent = ''; clearTimeout(timer); timer = setTimeout(save, 800); });
+    box.addEventListener('blur', save);
+    form.closest('details')?.addEventListener('toggle', save);
+    addEventListener('pagehide', save);
+  }
+
+  /* Rows that open into a short profile: one at a time, closed by the row, a click outside or Esc. */
+  const opening = [...document.querySelectorAll('.opens > li > details')];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const slide = (row, to, done) => {
+    row.running?.cancel();
+    const from = row.from ?? row.offsetHeight;
+    delete row.from;
+    if (calm.matches || from === to) return done?.();
+    row.running = row.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 280, easing: 'cubic-bezier(.3,.9,.3,1)' });
+    row.running.onfinish = done;
+  };
+  const shut = (row) => {
+    if (!row.open || row.classList.contains('closing')) return;
+    row.classList.add('closing');
+    slide(row, row.querySelector(':scope > summary').offsetHeight, () => { row.open = false; row.classList.remove('closing'); });
+  };
+  const unfold = (row) => {
+    opening.filter((other) => other !== row).forEach(shut);
+    row.from = row.offsetHeight;
+    row.running?.cancel();
+    row.classList.remove('closing');
+    row.open = true;
+    slide(row, row.offsetHeight, () => row.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }));
+  };
+  for (const row of opening) {
+    // Without the script the browser keeps one open by name. Here they close with the same motion.
+    row.removeAttribute('name');
+    row.querySelector(':scope > summary').addEventListener('click', (e) => {
+      e.preventDefault();
+      if (row.open && !row.classList.contains('closing')) shut(row);
+      else unfold(row);
+    });
+  }
+  addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.opens > li > details, #panel')) opening.forEach(shut);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const row of opening.filter((r) => r.open)) {
+      const held = row.contains(document.activeElement);
+      shut(row);
+      if (held) row.querySelector(':scope > summary').focus();
+    }
+  });
 
   // The six boxes of a code: they show what is in the one field, and the sixth digit sends it.
   for (const otp of document.querySelectorAll('.otp')) {
@@ -185,32 +256,36 @@
     t.addEventListener('click', (e) => {
       e.preventDefault();
       if (current === t.dataset.panel && pinned) return close();
-      const returnTo = panel.querySelector('input[name=returnTo]');
-      if (returnTo) returnTo.value = '/';
+      if (t.dataset.panel === 'signin') return signIn();
       open(t, true);
       // Opened from the keyboard: move into the box.
-      if (e.detail === 0 || t.dataset.panel === 'signin') {
-        setTimeout(() => views.querySelector('.view.on input[type=email], .view.on .item')?.focus({ preventScroll: true }), 60);
-      }
+      if (e.detail === 0) setTimeout(() => views.querySelector('.view.on .item')?.focus({ preventScroll: true }), 60);
     });
     t.addEventListener('keydown', (e) => { if (e.key === ' ') { e.preventDefault(); t.click(); } });
   }
   panel.addEventListener('pointerenter', () => clearTimeout(timer));
   panel.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') closeSoon(); });
   panel.addEventListener('focusout', (e) => { if (e.relatedTarget && !inside(e.relatedTarget)) close(); });
-  panel.addEventListener('click', (e) => {
-    // A reason goes to sign-in first, keeping where the person wanted to go.
-    const item = e.target.closest('[data-return]');
-    if (!item) return;
-    e.preventDefault();
-    panel.querySelector('input[name=returnTo]').value = item.dataset.return;
-    open(anchor, true);
-    for (const view of views.children) view.classList.toggle('on', view.dataset.view === 'signin');
-    current = 'signin';
-    panel.classList.add('moving');
-    place(anchor, views.querySelector('[data-view="signin"]'));
+  /* Signing in starts in one place, the box by "Get started" in the header, whatever asked for it. */
+  const signInAt = header.querySelector('.actions .pill[data-panel=signin]');
+  const headedTo = panel.querySelector('input[name=returnTo]');
+  // Where this page's visitor was on the way to.
+  const arrivedFor = headedTo?.value;
+  function signIn(returnTo = arrivedFor) {
+    headedTo.value = returnTo;
+    if (header.getBoundingClientRect().bottom < 0) scrollTo(0, 0);
+    open(signInAt, true);
+    // At once, so that a phone brings up its keyboard.
     views.querySelector('input[type=email]').focus({ preventScroll: true });
+  }
+  panel.addEventListener('click', (e) => {
+    // Anything in a menu that needs an account closes the menu for the sign-in box.
+    const link = e.target.closest('a[href^="/signin"]');
+    if (!signInAt || !link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    signIn(new URL(link.href).searchParams.get('returnTo') || '/');
   });
+  if (document.querySelector('main[data-signin]')) requestAnimationFrame(() => signIn());
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) { const a = anchor; close(); a.focus(); } });
   addEventListener('pointerdown', (e) => { if (current && !panel.contains(e.target) && !triggers.some((t) => t.contains(e.target))) close(); });
   addEventListener('resize', () => { if (current) place(anchor, views.querySelector(`[data-view="${current}"]`)); });
@@ -219,7 +294,7 @@
   // A search takes long enough to also get a line saying what is happening. Nothing
   // covers the box.
   const WAITS = {
-    '/people': 'This can take about 30 seconds.',
+    '/people': 'Searching.',
     '/person': 'Gathering their email and background.',
   };
   let waiting = null;
@@ -273,7 +348,7 @@
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || (url.pathname !== '/people' && url.pathname !== '/person')) return;
     if (waiting) return e.preventDefault();
-    wait(link, url.pathname, link.closest('.chips, .people, .why') ?? link);
+    wait(link, url.pathname, link.closest('.pager, .people, .row') ?? link);
   });
   // Coming back with the back button must not leave the page waiting.
   addEventListener('pageshow', (e) => { if (e.persisted) arrived(); });

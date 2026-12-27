@@ -26,7 +26,7 @@ export class Session {
     this.model = services.model ?? createModel(env);
   }
 
-  async call(endpoint: Endpoint, params: Record<string, string>): Promise<any> {
+  async call(endpoint: Endpoint, params: Record<string, any>): Promise<any> {
     const reserved = await reserveSpend(this.env, this.userId, this.lookupKey, Math.round(endpoint.capUsd * 1_000_000));
     if (reserved === null) throw new OverBudget('Spending limit reached');
     let cost = 0;

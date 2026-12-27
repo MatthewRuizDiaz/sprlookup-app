@@ -2,12 +2,19 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 html{overflow-x:hidden;overflow-x:clip}
+/* What shows beside the picture, behind the page's own scroll bar, takes the picture's blue. */
+html{background:#0e2149}
 body{background:#05080a;color:#fff;font:16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
-:where(a,button,summary,[tabindex]):focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:999px}
-/* Text fields show they are in use by their own thin edge turning brighter, with no second outline.
-   The see-through outline still appears where a system forces its own colors. */
-input:focus-visible,textarea:focus-visible{outline:2px solid transparent}
+/* Scroll bars, wherever one is needed: a thin pale bar with no track or arrows. The second form is
+   for browsers that draw their own and only let it be coloured. */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{min-height:32px;border:2px solid transparent;border-radius:8px;background:rgba(255,255,255,.3) padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:rgba(255,255,255,.5)}
+@supports not selector(::-webkit-scrollbar){
+  *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+}
 
 .stage{position:fixed;inset:0;overflow:hidden;background:#05080a;animation:lights 1.8s cubic-bezier(.2,.6,.2,1) both}
 .stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -99,8 +106,12 @@ form.signin{display:flex;flex-direction:column;gap:12px;width:320px;max-width:10
   .brand{font-size:20px}
   header .pill{padding:0 16px}
   .view{width:100%}
+  .view form.signin{width:100%}
   .side p{font-size:16px}
 }
+
+/* Without the script, the sign-in form takes the place of the two buttons. */
+@media (scripting:none){.hero[data-signin]>.side{display:none}}
 
 @keyframes lights{from{opacity:.0;filter:brightness(.2) blur(14px);transform:scale(1.08)}to{opacity:1;filter:none;transform:none}}
 @keyframes rise{from{transform:translateY(105%)}to{transform:none}}
@@ -134,6 +145,60 @@ form.signin{display:flex;flex-direction:column;gap:12px;width:320px;max-width:10
 .sheet .card>p{margin:0;max-width:none;font-size:inherit}
 .sheet .card.notice{background:rgba(255,196,120,.14);box-shadow:inset 0 0 0 1px rgba(255,206,140,.4)}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.contacted{color:#b6ffe4;font-weight:600}
+.webmail{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.webmail>span{flex-basis:100%}
+.sheet .webmail .button{min-height:40px;padding:0 20px;font-size:14px;text-decoration:none}
+.contact-mark{border-top:1px solid rgba(255,255,255,.1);padding-top:12px}
+div.contact-mark,form.note{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+form.note{align-self:stretch;gap:4px}
+form.note .saved{min-height:1.2em}
+.sheet form.note button[hidden]{display:none}
+/* A row that opens in place: the same row, with a short profile under it. The row and the profile
+   share their columns, so each part of the profile starts under a part of the row. */
+.people>li>details>summary,.short{--cols:minmax(0,4fr) minmax(0,4fr) minmax(0,3fr)}
+.people>li>details>summary{display:grid;grid-template-columns:var(--cols);gap:4px 24px;align-items:center;min-height:68px;padding:8px 40px 8px 12px;list-style:none;cursor:pointer;position:relative;line-height:1.35;border-radius:14px}
+.people>li>details>summary::-webkit-details-marker{display:none}
+/* Kept inside the row, where the box around it cannot cut it in half. */
+.people>li>details>summary:focus-visible{outline-offset:-2px;border-radius:14px}
+.people summary>.who{grid-area:1/1}
+.people summary>.preview{grid-area:1/2;font-size:14px;overflow-wrap:anywhere}
+.people summary>.facts{grid-area:1/3}
+.people>li>details{overflow:hidden;border-radius:14px}
+.people>li>details:not([open])>summary:hover{background:rgba(255,255,255,.07)}
+.people>li>details[open]{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.people>li>details[open]>summary{border-radius:14px 14px 0 0}
+/* The straight dividers above and below an open row would stick out past its round corners. */
+.people.opens>li:has(>details[open]),.people.opens>li:has(>details[open])+li{border-top-color:transparent}
+.people>li>details[open]:not(.closing)>summary>.preview{visibility:hidden}
+.people summary .go{transform:rotate(135deg);margin-top:-6px}
+.people>li>details[open]>summary .go{transform:rotate(-45deg);margin-top:-2px}
+.short{display:grid;grid-template-columns:var(--cols);grid-template-areas:"mail yours about" "end yours about";grid-template-rows:auto 1fr;gap:10px 24px;margin:0 12px;padding:16px 28px 14px 0;border-top:1px solid rgba(255,255,255,.14);font-size:14px}
+.short>.mail{grid-area:mail}.short>.yours{grid-area:yours}.short>.about{grid-area:about}.short>.end{grid-area:end}
+.short>div{display:flex;flex-direction:column;gap:10px;min-width:0;align-items:stretch}
+.short p{margin:0}
+.short h2{font-size:14px}
+.short .send,.short .links{display:flex;flex-wrap:wrap;gap:8px}
+.short .state{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.short .badge{font-size:12px;padding:2px 10px;align-self:center}
+.short .meaning{display:none}
+.short .address{font-size:16px;overflow-wrap:anywhere}
+.sheet .short .note textarea{min-height:92px;max-height:200px;padding:10px 14px;font-size:15px;resize:none;field-sizing:content}
+.short .note{align-self:stretch;gap:0}
+.short .note .saved:empty{min-height:0}
+.short .button,.short button:not(.quiet){min-height:36px!important;padding:0 14px!important;font-size:14px!important}
+.short .card.common{padding:10px 12px;gap:4px}
+.short .report{max-height:210px;overflow:auto;padding-right:10px;overscroll-behavior:contain}
+.short .report section{padding:8px 0;gap:4px}
+.short .report section:first-of-type{border-top:0;padding-top:0}
+/* A long address or note wraps inside its row. */
+.people .facts span{overflow-wrap:anywhere}
+.sheet .contact-mark button.quiet:not(.x):not(.chip),.sheet .short button.quiet:not(.x):not(.chip){min-height:44px;padding:0;border:0;background:none;box-shadow:none;color:rgba(255,255,255,.84);-webkit-text-fill-color:currentColor;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:14px;text-decoration:underline;text-underline-offset:3px;transform:none}
+.bounce summary{cursor:pointer;font-size:14px;color:rgba(255,255,255,.84);text-decoration:underline;text-underline-offset:3px;min-height:32px;display:flex;align-items:center;list-style:none}
+.bounce summary::-webkit-details-marker{display:none}
+.bounce form{margin-top:6px}
+/* What you share with someone, above everything else about them. */
+.sheet .card.common{gap:6px;background:rgba(110,230,215,.14);box-shadow:inset 0 0 0 1px rgba(160,246,235,.4)}
 .between{justify-content:space-between}
 .field{display:flex;flex-direction:column;gap:8px}
 .sheet label{font-weight:500}
@@ -159,20 +224,34 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0;margin-bottom:
 .x{width:44px;height:44px;border:0;background:none;color:#fff;font-size:20px;cursor:pointer}
 .people{position:relative;list-style:none;margin:0;padding:0}
 .people li:not(.hl){position:relative;border-top:1px solid rgba(255,255,255,.1)}
-.sheet .people a{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr) 9.5em;gap:4px 20px;align-items:center;min-height:68px;padding:8px 34px 8px 12px;border-radius:12px;text-decoration:none;line-height:1.35}
+.sheet .people>li>a{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:4px 20px;align-items:center;min-height:68px;padding:8px 34px 8px 12px;border-radius:12px;text-decoration:none;line-height:1.35}
 .people li.hl{left:0;right:0;margin:0}
 .people .hl+li{border-top:0}
 .people .who,.people .facts{min-width:0;display:flex;flex-direction:column}
 .people .who .muted,.people .facts{font-size:14px}
 .people .facts{color:rgba(255,255,255,.84)}
-.people .badge{justify-self:end;align-self:center;font-size:13px}
 .people .go{position:absolute;right:16px;top:50%;width:8px;height:8px;margin-top:-4px;border:solid rgba(255,255,255,.7);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);transition:right .3s cubic-bezier(.3,1.5,.5,1)}
 .people a:hover .go,.people a:focus-visible .go{right:11px}
 @media (max-width:720px){
-  .sheet .people a{grid-template-columns:minmax(0,1fr);gap:6px;padding-block:14px}
-  .people .badge{justify-self:start}
+  .sheet .people>li>a,.people>li>details>summary{grid-template-columns:minmax(0,1fr);gap:6px;padding-block:14px}
+  .people summary>.who,.people summary>.facts,.people summary>.preview{grid-area:auto}
+  .people summary>.preview:empty,.people>li>details[open]:not(.closing)>summary>.preview{display:none}
+  .webmail>.button{flex:1}
+  /* On a phone: write to them, note it, then read about them. */
+  .short{grid-template-columns:minmax(0,1fr);grid-template-areas:"mail" "yours" "about" "end";grid-template-rows:none;gap:18px;padding-right:0}
+  .short .send>*,.short .links>*{flex:1}
+  .short .button,.short button:not(.quiet){min-height:44px!important}
+  .short .state{justify-content:space-between}
+  .short .about{border-top:1px solid rgba(255,255,255,.14);padding-top:16px}
+  .short .report{max-height:none;padding-right:0}
+  .sheet .short>.end button{width:100%;border-top:1px solid rgba(255,255,255,.14)}
 }
-/* The list of people is tightened so all five show on a laptop screen without scrolling. */
+/* Above and below a company's people: the title filter and the pages. */
+.filter{display:flex;gap:8px;align-items:center}
+.sheet .filter input[type=text]{flex:1;min-width:0;max-width:360px}
+.pager{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.people+h2,.sheet-body>h2{margin:6px 0 0;font-size:16px}
+/* The list of people is tightened so more of it shows on a laptop screen without scrolling. */
 .sheet:has(.people){max-width:1080px;padding:18px clamp(16px,2.4vw,28px)}
 .sheet:has(.people) .sheet-body{gap:10px}
 .sheet:has(.people) .sheet-body>div:first-child:not(.card){display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
@@ -182,8 +261,6 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0;margin-bottom:
   .inner:has(.people) header{padding-block:8px}
   .inner:has(.people) .page{gap:6px}
   .inner:has(.people) .wrap{padding-bottom:12px}
-  .sheet:has(.people) .chips{gap:6px}
-  .sheet:has(.people) .chip{min-height:36px;padding:0 13px;font-size:14px}
 }
 .avatar{width:40px;height:40px;flex:none;border-radius:50%;background:rgba(255,255,255,.16);display:inline-flex;align-items:center;justify-content:center;font-weight:600}
 header .avatar{width:44px;height:44px;pointer-events:auto}
@@ -260,9 +337,21 @@ header{view-transition-name:bar}
 .ask svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sheet .ask button.working svg{display:none}
 .ask button.working::after{margin:0}
-.why{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0;padding:0;list-style:none}
-.why li:not(.hl){position:relative}
-.why li.hl{position:absolute;left:0;right:auto;top:0;width:0;margin:0}
-.sheet .why a{display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 18px;border-radius:12px;color:#fff;text-decoration:none;font-weight:500}
-.sheet a.back{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:rgba(255,255,255,.84)}
-@media(max-width:560px){.why{grid-template-columns:1fr}}
+
+/* Companies to pick from: two short columns, so a long list takes half the height. */
+.sheet:has(.companies){max-width:760px;padding:20px clamp(16px,2.4vw,28px)}
+.sheet:has(.companies) .sheet-body{gap:12px}
+.sheet:has(.companies) h1{font-size:28px}
+.companies{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.companies li{display:flex}
+.sheet .companies a{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;min-height:58px;padding:8px 34px 8px 14px;border-radius:14px;background:rgba(255,255,255,.07);text-decoration:none;line-height:1.35;overflow-wrap:anywhere}
+.sheet .companies a:hover{background:rgba(255,255,255,.14)}
+.companies .muted{font-size:14px}
+.companies .go{position:absolute;right:16px;top:50%;width:8px;height:8px;margin-top:-4px;border:solid rgba(255,255,255,.7);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.companies a.working::after{content:none}
+.companies a.working .go{width:14px;height:14px;margin-top:-7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+/* On a phone the search box gives its words more room, so its hint is not cut off. */
+@media (max-width:720px){
+  .sheet .ask input[type=text]{padding:0 60px 0 18px;font-size:16px}
+  .sheet .ask input::placeholder{font-size:clamp(11.5px,3.5vw,16px)}
+}

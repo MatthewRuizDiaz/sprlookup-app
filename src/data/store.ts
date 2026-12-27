@@ -108,6 +108,20 @@ export async function putCached(
   ]);
 }
 
+/** Every saved answer of a kind whose key starts with `prefix`. */
+export async function listCached<T>(env: Env, kind: string, prefix: string): Promise<T[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT data FROM lookups WHERE kind = ?1 AND key >= ?2 AND key < ?3 AND expires_at > ?4 AND data IS NOT NULL',
+  )
+    .bind(cacheKind(env, kind), prefix, `${prefix}\uffff`, Date.now())
+    .all<{ data: string }>();
+  return results.map((row) => JSON.parse(row.data) as T);
+}
+
+export async function deleteCached(env: Env, kind: string, key: string): Promise<void> {
+  await env.DB.prepare('DELETE FROM lookups WHERE kind = ? AND key = ?').bind(cacheKind(env, kind), key).run();
+}
+
 /**
  * Sets money aside before a paid call. One statement, so calls running at the same time cannot
  * both slip under a limit. Returns null if the call could take the lookup or the user past one.
@@ -151,14 +165,16 @@ export async function settleSpend(env: Env, id: number, costMicro: number): Prom
   await env.DB.prepare('UPDATE lookups SET cost_micro = ? WHERE id = ?').bind(costMicro, id).run();
 }
 
-/** Run daily. */
+/** Run hourly, so that an email kept for a day is gone soon after. */
 export async function purgeExpired(env: Env): Promise<void> {
   const now = Date.now();
-  await env.DB.batch(
-    ['lookups', 'codes', 'limits', 'manual_removals'].map((table) =>
+  await env.DB.batch([
+    ...['lookups', 'codes', 'limits', 'manual_removals'].map((table) =>
       env.DB.prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).bind(now),
     ),
-  );
+    // Emails saved when they were kept for longer.
+    env.DB.prepare("DELETE FROM lookups WHERE kind IN ('email3', 'mock:email3')"),
+  ]);
 }
 
 /** Counts one use and says whether it is still within `max` for the current window. */

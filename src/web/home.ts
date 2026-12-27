@@ -1,7 +1,6 @@
 /** The front screen for visitors: what Sprlookup does and the way into sign-in. */
-import { REASONS, REASON_LABELS } from '../shared/types';
-import { html, type Html } from './html';
-import { heading, item, PRIVACY, shell, view } from './shell';
+import { html } from './html';
+import { heading, item, REMOVAL, shell, view } from './shell';
 
 export interface Notice {
   ok: boolean;
@@ -12,12 +11,13 @@ export interface HomeOptions {
   returnTo?: string;
   email?: string;
   notice?: Notice;
-  /** Show the sign-in box in the page itself, for anyone who came here to sign in. */
+  /** Open the sign-in box straight away, for anyone who came here to sign in. */
   signIn?: boolean;
   status?: number;
 }
 
-const signInForm = (id: string, returnTo: string, email: string) => html`<form class="signin" method="post" action="/signin">
+const signInForm = (id: string, returnTo: string, email: string, notice?: Notice) => html`<form class="signin" method="post" action="/signin">
+  ${notice && html`<p role="status">${notice.message}</p>`}
   <label for="${id}">Your email</label>
   <input type="email" id="${id}" name="email" required maxlength="254" autocomplete="email" value="${email}" placeholder="you@company.com">
   <input type="hidden" name="returnTo" value="${returnTo}">
@@ -28,24 +28,24 @@ const signInForm = (id: string, returnTo: string, email: string) => html`<form c
 const signInLink = (returnTo: string) => `/signin?${new URLSearchParams({ returnTo })}`;
 
 const HOW = [
-  item(signInLink('/'), '1. Paste', 'A job link, company or person'),
-  item(signInLink('/'), '2. Pick', 'People ranked, each with why they fit'),
+  item(signInLink('/'), '1. Search', 'A company, person or role'),
+  item(signInLink('/'), '2. Pick', 'People there, your matches first'),
   item(signInLink('/'), '3. Write', 'Their work email and what you share'),
 ];
-const WHY = REASONS.map((reason) => {
-  const returnTo = `/?reason=${reason}`;
-  return html`<a class="item" href="${signInLink(returnTo)}" data-return="${returnTo}">${REASON_LABELS[reason]}</a>`;
-});
+// Examples of what people use this for. They change nothing about the search.
+const USES = ['Referrals', 'Career advice', 'Sales', 'Partnerships', 'Fundraising', 'Hiring', 'Questions', 'Press'].map(
+  (use) => item(signInLink('/'), use),
+);
 export function home({ returnTo = '/', email = '', notice, signIn = false, status = 200 }: HomeOptions = {}): Response {
-  const side: Html = signIn
-    ? html`<div class="side"><div class="card lensed" data-i="0"><canvas class="lens" aria-hidden="true"></canvas>
-        ${notice && html`<p role="status">${notice.message}</p>`}${signInForm('email-page', returnTo, email)}</div></div>`
-    : html`<div class="side">
-        <p data-i="0">Paste a job link, a company or a name. sprlookup shows who to contact, their work email and a short background.</p>
+  // Sign-in happens in one place: the box by "Get started", which site.js opens for anyone who came
+  // here to sign in. Without the script the same form stands in the page.
+  const side = html`<div class="side">
+        <p data-i="0">Search for a company, a person, or a role like designers at Linear. sprlookup shows who works there, their work email and a short background.</p>
         <div class="buttons" data-i="1">
           <a class="pill" href="${signInLink('/')}" data-panel="signin">Get started</a>
           <a class="pill ghost" href="${signInLink('/')}" data-panel="how">How it works</a>
         </div></div>`;
+  const plain = html`<noscript><div class="side"><div class="card lensed">${signInForm('email-page', returnTo, email, notice)}</div></div></noscript>`;
   return shell({
     title: 'sprlookup · find the right person and their email',
     screen: 'home',
@@ -59,14 +59,14 @@ export function home({ returnTo = '/', email = '', notice, signIn = false, statu
       <a class="pill" href="${signInLink('/')}" data-panel="signin">Get started</a>`,
     views: [
       view('how', HOW),
-      view('why', WHY),
-      view('privacy', PRIVACY),
-      view('all', [heading('How it works'), ...HOW, heading('Reach out for'), ...WHY, heading('Privacy'), ...PRIVACY]),
-      view('signin', signInForm('email-menu', returnTo, email)),
+      view('why', USES),
+      view('privacy', REMOVAL),
+      view('all', [heading('How it works'), ...HOW, heading('Reach out for'), ...USES, heading('Privacy'), ...REMOVAL]),
+      view('signin', signInForm('email-menu', returnTo, email, notice)),
     ],
-    main: html`<main class="hero">
+    main: html`<main class="hero" ${signIn && html`data-signin`}>
   <h1><span class="line"><span data-i="0">Find the right person.</span></span><span class="line"><span data-i="1">Write to them yourself.</span></span></h1>
-  ${side}
+  ${signIn && plain}${side}
 </main>`,
   });
 }

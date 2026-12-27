@@ -4,7 +4,7 @@ export class Html {
   constructor(readonly value: string) {}
 }
 
-type Child = Html | string | number | false | null | undefined | Child[];
+export type Child = Html | string | number | false | null | undefined | Child[];
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 

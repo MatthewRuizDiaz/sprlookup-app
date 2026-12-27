@@ -2,27 +2,31 @@
 
 **Find the right person. Write to them yourself.**
 
-Paste a job link, a company or a name. sprlookup shows who to contact, their work email and a short background. You write and send the email from your own inbox.
+Search for a company, a person, or a role like *designers at Linear*. sprlookup shows who works there, their work email and a short background. You write and send the email from your own inbox.
 
 [**sprlookup.com**](https://sprlookup.com)
 
 ![The sprlookup landing page](docs/landing.jpg)
 
-![Searching for a company, picking a reason, and opening a person](docs/search.gif)
+![Searching for engineers at climate startups, picking a company, and opening a person](docs/search.gif)
 
 <sub>Every screenshot here is from a local run with made-up people and companies.</sub>
 
 ## What it does
 
-1. **One search box.** It takes a job link, a company (name, website or LinkedIn page) or a person (profile link, or name and company).
-2. **A reason shapes the list.** Referral, career advice, sales, partnership, fundraising, hiring, question or press. A company search asks which; a job link starts as a referral.
-3. **Up to five people.** For a company or job, each one shown has been checked as still working there and having a work email.
-4. **An email with an honest status.** *Verified*, *Unconfirmed* or *Not found*. sprlookup never makes up an address from a name itself; it shows only what an email finder returns.
-5. **A short report.** University, companies, recent posts and what you have in common. Empty sections are left out.
+1. **One search box.** It takes a company, a person, a role or a description (*climate startups in Boston*). A LinkedIn link, a website or a job link goes straight to what it names.
+2. **People who fit come first.** A company's page puts on top those whose title matches the role you asked for, those who share a school or past employer with you, and a job's hiring team. Everyone else is listed below.
+3. **A work email when you open someone.** It is marked *Verified*, *Unconfirmed* or *Not found*. sprlookup never makes up an address from a name itself; it shows only what an email finder returns.
+4. **Write it your way.** Open a draft in your email app, Gmail or Outlook (personal accounts), or copy the address.
+5. **A short background.** What you have in common, university, companies and recent posts.
+6. **Keep track.** Mark people as contacted and keep a private note on each.
+7. **Report a bounce.** You are not offered that address again, and after a second person reports it, no one is.
 
-![Ranked people, with what you share and each email's status](docs/results.jpg)
+![A company's people, with those who match on top](docs/results.jpg)
 
-![A person's page with their email, its status and the report](docs/person.jpg)
+![A person's page with what you have in common, their email and the ways to write](docs/person.jpg)
+
+![The contacted list with a note, opened in place](docs/contacted.jpg)
 
 Not every job page can be read. When one can't, it asks you to paste the job text.
 
@@ -30,12 +34,13 @@ Not every job page can be read. When one can't, it asks you to paste the job tex
 
 ```mermaid
 flowchart LR
-  A[One search box] --> B{Job link, company<br>or person?}
-  B --> C[Read the job<br>and the company]
-  C --> D[Search and rank people]
-  D --> E[Check each is still there]
-  E --> F[Find and verify<br>a work email]
-  F --> G[List, then report]
+  A[One search box] --> B{Link, name<br>or description?}
+  B --> C[Pick the company]
+  B --> E[Open a person]
+  C --> D[Its people,<br>matches on top]
+  D --> E
+  E --> F[Find and check<br>a work email]
+  F --> G[Write it yourself]
 ```
 
 One Cloudflare Worker serves everything. People and email data come through [Treg](https://treg.to), behind a single module, `src/data/treg.ts`.
@@ -43,10 +48,11 @@ One Cloudflare Worker serves everything. People and email data come through [Tre
 ## Interesting parts
 
 - **Paid calls have hard limits.** Each call reserves its maximum price in one SQL statement before it is made, so parallel requests cannot slip past a per-search, per-user or daily total limit. The charge is settled afterwards. ([`src/data/store.ts`](src/data/store.ts))
-- **Cache before paying.** Profiles, companies, lists and emails are saved for set periods, and changing the reason reuses checks already done.
-- **Ranking with a fallback.** A small model on Workers AI reads job posts and ranks people. If it gives no answer, a title-matching ranker takes over, so a model outage does not block a search. ([`src/data/ai.ts`](src/data/ai.ts))
+- **Pay only for what is opened.** An email is looked up when you open a person, not for every name in a list. Each account can make 100 searches and open 30 people a day, and daily spending caps sit on top.
+- **Cache before paying, then forget.** Found emails are kept for 1 day (a copy stays in your contacted list), profiles, posts and lists for 7 days, company details for up to 30. An hourly job clears what has expired.
+- **AI with a fallback.** A small model on Workers AI reads searches written in plain words and job posts. If it gives no answer, a plain reading takes over, so a model outage does not block a search. ([`src/lookup/query.ts`](src/lookup/query.ts), [`src/data/ai.ts`](src/data/ai.ts))
 - **Emails are cross-checked.** A second finder is asked when the first has nothing, and a separate verifier decides what counts as verified. ([`src/lookup/get-contact.ts`](src/lookup/get-contact.ts))
-- **Anyone can remove themselves.** A public page confirms by a code sent to the work address, with a manual review as the other route. The removal list holds keyed hashes, not names or addresses. ([`src/data/removals.ts`](src/data/removals.ts))
+- **Anyone can remove themselves.** A public page confirms by a code sent to the work address, with a manual review as the other route. The removal list and bounce reports hold keyed hashes, not names or addresses. ([`src/data/removals.ts`](src/data/removals.ts))
 - **No passwords.** Sign-in is a six-digit emailed code with expiry, attempt and sending limits.
 - **Work information only.** Email addresses and phone numbers written into headlines and posts are stripped.
 - **Liquid glass without a framework.** Server-rendered HTML, plain CSS and JavaScript, and a WebGL lens. The glow follows river maps made ahead of time, because some privacy tools return blank pixels when a page reads its own images. ([`public/site.js`](public/site.js), [`scripts/pictures.py`](scripts/pictures.py))
@@ -85,7 +91,7 @@ npm run typecheck
 
 | Path | What |
 | --- | --- |
-| `src/lookup/` | `findPeople` and `getContact` |
+| `src/lookup/` | Search, a company's people, contact details, contacted list and bounces |
 | `src/data/` | Data provider, model, cache, spending and removals |
 | `src/auth/` | Sign-in by emailed code |
 | `src/web/` | Pages |

@@ -7,13 +7,14 @@ import { requestSignInCode, verifySignInCode } from '../auth/signin';
 import { confirmRemoval, requestManualRemoval, requestRemoval } from '../data/removals';
 import { getBackground, saveBackground } from '../data/store';
 import type { Env } from '../env';
-import { findPeople, getContact } from '../lookup';
-import { REASONS, type Reason, type RemovalRequest, type User } from '../shared/types';
+import { getContact, listContacted, reportBounce, search, setContacted, setNote } from '../lookup';
+import type { RemovalRequest, User } from '../shared/types';
 import { home } from './home';
 import { html, type Html } from './html';
 import {
   backgroundForm,
   contact,
+  contactedList,
   manualRemoval,
   removal,
   removalCode,
@@ -23,6 +24,7 @@ import {
   signInCode,
   type Query,
 } from './pages';
+import { PRIVACY_PAGE } from './privacy';
 import { createSession, endSession, sessionUser } from './session';
 import { page } from './shell';
 
@@ -38,9 +40,12 @@ function removalFrom(form: FormData): RemovalRequest {
   return { email: value('email'), profileUrl: value('profileUrl'), name: value('name'), company: value('company') };
 }
 
+/** What the header needs to know about the visitor. */
+type Who = { userName: string | null; contacted: boolean };
+
 /** The public removal pages. No account is needed, and nothing is removed without proof or a check. */
-async function handleRemoval(request: Request, env: Env, path: string, userName: string | null): Promise<Response> {
-  const show = (body: Html, ok = true) => page({ title: 'Remove yourself', screen: 'remove', userName, status: ok ? 200 : 400 }, body);
+async function handleRemoval(request: Request, env: Env, path: string, who: Who): Promise<Response> {
+  const show = (body: Html, ok = true) => page({ title: 'Remove yourself', screen: 'remove', ...who, status: ok ? 200 : 400 }, body);
   if (request.method !== 'POST') {
     if (path === '/remove/manual') return show(manualRemoval());
     return path === '/remove' ? show(removal()) : redirect('/remove');
@@ -98,11 +103,31 @@ export async function finishSignIn(env: Env, user: User, returnTo: string): Prom
   return redirect(returnTo === '/' && empty ? '/background' : returnTo, { 'Set-Cookie': cookie });
 }
 
-const reasonFrom = (value: string): Reason | undefined => REASONS.find((r) => r === value);
-
 function queryFrom(values: { get(name: string): unknown }): Query {
   const text = (name: string, max: number) => String(values.get(name) ?? '').trim().slice(0, max);
-  return { input: text('q', 20_000), reason: reasonFrom(text('reason', 40)) };
+  const page = Number(text('page', 3));
+  return {
+    input: text('q', 20_000),
+    from: text('from', 20) === 'contacted' ? 'contacted' : undefined,
+    // Absent and empty differ: an emptied filter must not be filled in again from a job's title.
+    role: values.get('role') == null ? undefined : text('role', 80),
+    page: Number.isInteger(page) && page > 1 ? page : undefined,
+    site: /^[\w-]+(\.[\w-]+)+$/.test(text('site', 200)) ? text('site', 200).toLowerCase() : undefined,
+  };
+}
+
+const message = (text: string) => html`<h1>Not done</h1><p>${text}</p><div><a class="button secondary" href="/">New search</a></div>`;
+
+/** The list a person was picked from, to go back to. */
+function listParams({ input, role, page, site }: Query) {
+  return {
+    ...(input && {
+      q: input,
+      ...(site && { site }),
+      ...(role !== undefined && { role }),
+      ...(page && { page: String(page) }),
+    }),
+  };
 }
 
 /**
@@ -122,17 +147,18 @@ export async function handleWeb(request: Request, env: Env, _ctx: ExecutionConte
   if (post && request.headers.get('Origin') !== url.origin) return new Response('Forbidden', { status: 403 });
 
   const user = await sessionUser(env, request);
-  const userName = user?.name ?? null;
+  const who: Who = { userName: user?.name ?? null, contacted: Boolean(user) && (await listContacted(env, user!.id)).length > 0 };
 
   if (['/remove', '/remove/confirm', '/remove/manual'].includes(path)) {
-    return handleRemoval(request, env, path, userName);
+    return handleRemoval(request, env, path, who);
   }
+  if (path === '/privacy') return page({ title: 'Privacy', screen: 'remove', ...who }, PRIVACY_PAGE);
   if (path === '/signin' || path === '/signin/code') return handleSignIn(request, env, path);
 
   if (path === '/signout' && post) return redirect('/', { 'Set-Cookie': await endSession(env, request) });
 
-  if (!['/', '/background', '/people', '/person'].includes(path)) {
-    return page({ title: 'Page not found', screen: 'search', userName, status: 404 }, html`<h1>Page not found</h1><p><a href="/">Go to the start</a></p>`);
+  if (!['/', '/background', '/people', '/person', '/contacted', '/bounced'].includes(path)) {
+    return page({ title: 'Page not found', screen: 'search', ...who, status: 404 }, html`<h1>Page not found</h1><p><a href="/">Go to the start</a></p>`);
   }
   if (!user) {
     // Someone on their way to a page that needs an account gets the sign-in box straight away.
@@ -140,10 +166,10 @@ export async function handleWeb(request: Request, env: Env, _ctx: ExecutionConte
     return home({ returnTo, signIn: path !== '/' });
   }
 
-  if (path === '/') return page({ title: 'Search', screen: 'search', userName }, searchForm(queryFrom(url.searchParams)));
+  if (path === '/') return page({ title: 'Search', screen: 'search', ...who }, searchForm(queryFrom(url.searchParams)));
 
   if (path === '/background') {
-    if (!post) return page({ title: 'Your background', screen: 'background', userName }, backgroundForm(await getBackground(env, user.id)));
+    if (!post) return page({ title: 'Your background', screen: 'background', ...who }, backgroundForm(await getBackground(env, user.id)));
     const form = await request.formData();
     await saveBackground(env, user.id, {
       universities: form.getAll('university').map(String),
@@ -156,28 +182,52 @@ export async function handleWeb(request: Request, env: Env, _ctx: ExecutionConte
     const query = queryFrom(post ? await request.formData() : url.searchParams);
     if (query.input.length < 2) return redirect('/');
     if (!post && fromAnotherSite(request)) {
-      return page({ title: 'Search', screen: 'search', userName }, searchForm(query, 'Check the search, then press the arrow.'));
+      return page({ title: 'Search', screen: 'search', ...who }, searchForm(query, 'Check the search, then press the arrow.'));
     }
-    let result = await findPeople(env, user.id, query);
-    // Why matters for a company, not for one person: the engine only hands the reason back.
-    if (result.status === 'need_reason' && result.inputKind === 'person') {
-      result = await findPeople(env, user.id, { ...query, reason: 'question' });
-    }
+    const result = await search(env, user.id, query);
     // A pasted profile link names one person, so their page is the answer.
     if (result.status === 'confirm_person' && result.profileFound && result.matches.length === 1 && /linkedin\.com\/in\//i.test(query.input)) {
       return redirect(`/person?${new URLSearchParams({ id: result.matches[0].id })}`);
     }
-    return page({ title: 'People', screen: 'people', userName }, results(result, query));
+    return page({ title: 'People', screen: 'people', ...who }, results(result, query));
+  }
+
+  if (path === '/contacted') {
+    if (!post) {
+      return page({ title: 'Contacted', screen: 'people', ...who }, contactedList(await listContacted(env, user.id)));
+    }
+    const form = await request.formData();
+    const id = String(form.get('id') ?? '').slice(0, 64);
+    if (!id) return redirect('/contacted');
+    const action = form.get('do');
+    if (action === 'note') {
+      await setNote(env, user.id, id, String(form.get('note') ?? ''));
+      // A note saving itself as it is typed wants no new page.
+      if (request.headers.has('X-Autosave')) return new Response(null, { status: 204 });
+    } else if (action === 'mark' || action === 'unmark') await setContacted(env, user.id, id, action === 'mark');
+    const list = queryFrom(form);
+    return redirect(list.from ? '/contacted' : `/person?${new URLSearchParams({ id, ...listParams(list) })}`);
+  }
+
+  if (path === '/bounced') {
+    if (!post) return redirect('/');
+    const form = await request.formData();
+    const id = String(form.get('id') ?? '').slice(0, 64);
+    if (!id) return redirect('/');
+    const refused = await reportBounce(env, user.id, id);
+    if (refused) return page({ title: 'Contact', screen: 'person', ...who }, message(refused));
+    const list = queryFrom(form);
+    if (!list.from) return redirect(`/person?${new URLSearchParams({ id, ...listParams(list) })}`);
+    // The contacted page shows a saved copy, so look again now.
+    await getContact(env, user.id, id);
+    return redirect('/contacted');
   }
 
   // /person
   const id = url.searchParams.get('id') ?? '';
-  const reason = reasonFrom(url.searchParams.get('reason') ?? '');
   if (post || !id || fromAnotherSite(request)) return redirect('/');
-  const query = queryFrom(url.searchParams);
-  const back = query.input
-    ? `/people?${new URLSearchParams({ q: query.input, ...(reason && { reason }) })}`
-    : null;
-  const result = await getContact(env, user.id, id.slice(0, 64), reason);
-  return page({ title: 'Contact', screen: 'person', userName, wide: result.status === 'ok' }, contact(result, back));
+  const list = queryFrom(url.searchParams);
+  const back = list.input ? `/people?${new URLSearchParams(listParams(list))}` : null;
+  const result = await getContact(env, user.id, id.slice(0, 64));
+  return page({ title: 'Contact', screen: 'person', ...who, wide: result.status === 'ok' }, contact(result, back, list));
 }

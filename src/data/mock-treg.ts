@@ -61,6 +61,16 @@ export function mockAnswer(endpoint: Endpoint, params: Record<string, string>): 
               { name: params.search, universalName: slugify(params.search), linkedinUrl: companyUrl(params.search) },
             ],
           };
+    case ENDPOINTS.describedCompanies.id:
+      return /nothing/i.test(String(params.query))
+        ? { results: [] }
+        : {
+            results: ['Northwind Labs', 'Contoso'].map((name) => ({
+              title: name,
+              url: `https://${slugify(name)}.example/`,
+              entities: [{ properties: { name, headquarters: { city: 'Boston' } } }],
+            })),
+          };
     case ENDPOINTS.company.id: {
       const slug = params.universalName ?? /company\/([^/]+)/.exec(params.url ?? '')?.[1] ?? slugify(params.search ?? '');
       return {
@@ -86,8 +96,20 @@ export function mockAnswer(endpoint: Endpoint, params: Record<string, string>): 
           elements: [{ name: params.search, position: p.headline, linkedinUrl: p.linkedinUrl, publicIdentifier: slug }],
         };
       }
+      // Two to a page is enough to show paging, and the filters pick from the same staff.
+      const staff = MOCK_STAFF.filter(([name, title]) =>
+        params.title
+          ? title.toLowerCase().includes(params.title.toLowerCase())
+          : params.keywordsSchool
+            ? name === 'Dana Kowalski'
+            : params.pastCompany
+              ? name === 'Maya Haddad'
+              : true,
+      );
+      const page = Number(params.page ?? 1);
       return {
-        elements: MOCK_STAFF.map(([name, title]) => {
+        pagination: { totalPages: params.title || params.keywordsSchool || params.pastCompany ? 1 : 2 },
+        elements: (page > 2 ? [] : page === 2 ? staff.slice(5) : params.title || params.keywordsSchool || params.pastCompany ? staff : staff.slice(0, 5)).map(([name, title]) => {
           const slug = `${slugify(name)}-at-${company}`;
           return {
             name,

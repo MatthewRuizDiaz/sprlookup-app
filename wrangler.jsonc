@@ -22,6 +22,6 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "d93ca7fff30b4cbbb11537b8d3d88cd7" }],
   "ai": { "binding": "AI" },
   "send_email": [{ "name": "EMAIL" }],
-  "triggers": { "crons": ["17 3 * * *"] },
+  "triggers": { "crons": ["17 * * * *"] },
   "send_metrics": false
 }

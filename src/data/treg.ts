@@ -11,7 +11,7 @@ export interface TregAnswer {
 
 export interface Treg {
   /** GET sends `params` as the query; POST sends them as the JSON body. */
-  call(endpoint: Endpoint, params: Record<string, string>): Promise<TregAnswer>;
+  call(endpoint: Endpoint, params: Record<string, any>): Promise<TregAnswer>;
 }
 
 export function createTreg(env: Env): Treg {

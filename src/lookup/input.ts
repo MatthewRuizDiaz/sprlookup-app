@@ -6,7 +6,8 @@ export type ParsedInput =
   | { kind: 'job_link'; text: string }
   | { kind: 'company'; name: string; linkedinUrl: string | null; website: string | null }
   | { kind: 'person'; slug: string }
-  | { kind: 'person'; name: string; company: string };
+  /** A guess is a reading of words that may not name a person at all. */
+  | { kind: 'person'; name: string; company: string; guess?: boolean };
 
 const JOB_HOSTS = /(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|smartrecruiters\.com|workable\.com|indeed\.com)$/i;
 const COMPANY_SUFFIX = /^(inc|llc|ltd|co|corp|gmbh|plc|sa|ag)\.?$/i;

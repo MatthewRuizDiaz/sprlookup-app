@@ -1,3 +1,5 @@
-/** The two functions the website calls. */
+/** The functions the website calls. */
+export { listContacted, setContacted, setNote } from './contacted';
+export { search } from './search';
 export { findPeople } from './find-people';
-export { getContact } from './get-contact';
+export { getContact, reportBounce } from './get-contact';

@@ -1,36 +1,25 @@
 /** The contract between the lookup engine and the website. */
 
-export const REASONS = [
-  'referral',
-  'career_advice',
-  'sales',
-  'partnership',
-  'fundraising',
-  'hiring',
-  'question',
-  'press',
-] as const;
-export type Reason = (typeof REASONS)[number];
-
-export const REASON_LABELS: Record<Reason, string> = {
-  referral: 'Referral',
-  career_advice: 'Career advice',
-  sales: 'Sales',
-  partnership: 'Partnership',
-  fundraising: 'Fundraising',
-  hiring: 'Hiring',
-  question: 'Question',
-  press: 'Press',
-};
-
 export type InputKind = 'job_link' | 'company' | 'person';
 
 export interface FindPeopleRequest {
   /** What was typed in the one box: a job link, pasted job text, a company, or a person. */
   input: string;
-  reason?: Reason;
-  /** Optional team or topic, which sharpens referral, career advice, sales and question. */
-  topic?: string;
+  /** A job title to put first. Unset lets a job link use the job's own title. */
+  role?: string;
+  /** Which page of the company's people, from 1. */
+  page?: number;
+  /** The website of the company meant, when picked from a description's results. */
+  site?: string;
+}
+
+export interface CompanyHit {
+  name: string;
+  /** Industry and place, or the website, as the source gives them. */
+  detail: string;
+  /** What the box would hold to open this company. */
+  input: string;
+  site?: string;
 }
 
 export interface Company {
@@ -44,20 +33,34 @@ export interface Person {
   id: string;
   name: string;
   title: string;
-  /** One line on why this person. */
-  why: string;
+  location: string;
   profileUrl: string | null;
-  /** Up to 3 short lines from what the checks already found. Empty when not checked. */
+  /** Why they are among the matches: what you share with them, or the job's hiring team. */
   highlights: string[];
-  /** Status only, never the address. Null when not checked. */
-  email: EmailStatus | null;
+  /** The day this user marked them as contacted, or null. */
+  contacted: string | null;
 }
 
 export type FindPeopleResult =
-  | { status: 'ok'; inputKind: InputKind; reason: Reason; company: Company; people: Person[]; jobClosed: boolean; note?: string }
+  | {
+      status: 'ok';
+      inputKind: InputKind;
+      company: Company;
+      /** The job title matches were made against, or empty. */
+      role: string;
+      /** Exact matches, shown above the list on the first page. */
+      top: Person[];
+      /** Everyone else, in the order the search returns them. */
+      people: Person[];
+      page: number;
+      more: boolean;
+      jobClosed: boolean;
+      note?: string;
+    }
   /** A person input. The user picks one of up to 3 matches, then getContact is called. */
-  | { status: 'confirm_person'; inputKind: 'person'; reason: Reason; matches: Person[]; profileFound: boolean }
-  | { status: 'need_reason'; inputKind: InputKind; reasons: readonly Reason[] }
+  | { status: 'confirm_person'; inputKind: 'person'; matches: Person[]; profileFound: boolean; company: string | null }
+  /** A company name or a description. The user picks a company, then sees its people. */
+  | { status: 'companies'; companies: CompanyHit[]; role: string; note?: string }
   | { status: 'need_job_text'; message: string }
   | { status: 'company_not_found'; message: string }
   | { status: 'no_one_found'; message: string; company: Company | null; jobClosed: boolean }
@@ -73,6 +76,8 @@ export interface Email {
   /** null unless state is ok. */
   status: EmailStatus | null;
   address: string | null;
+  /** 'yours' when this user reported an address for them, 'theirs' when another user reported this one. */
+  bounced?: 'yours' | 'theirs';
 }
 
 export interface Fact {
@@ -107,12 +112,40 @@ export interface ContactPerson {
 }
 
 export type GetContactResult =
-  | { status: 'ok'; person: ContactPerson; email: Email; report: Report; tips: readonly string[] }
+  | { status: 'ok'; person: ContactPerson; contacted: string | null; note: string; employer: Employer | null; email: Email; report: Report; tips: readonly string[] }
   /** They now work somewhere else, so no email is looked up. */
-  | { status: 'left'; person: ContactPerson; message: string }
+  | { status: 'left'; person: ContactPerson; employer: Employer | null; message: string }
   /** Unknown, expired or removed person. The three are deliberately indistinguishable. */
   | { status: 'unavailable'; message: string }
   | { status: 'error'; message: string };
+
+/** What the short profile on the contacted page shows, as last loaded. */
+export interface ContactCard {
+  profileUrl: string | null;
+  employer: Employer | null;
+  email: Email;
+  report: Report;
+}
+
+/** A row on the page of people the user has written to, as saved when they were marked. */
+export interface ContactedPerson {
+  id: string;
+  name: string;
+  title: string;
+  company: string | null;
+  email: string | null;
+  on: string;
+  note: string;
+  /** Null when their profile could not be loaded at the time. */
+  card: ContactCard | null;
+}
+
+/** Where the person works now, to go on to their colleagues. */
+export interface Employer {
+  name: string;
+  /** What the box would hold to open the company. */
+  input: string;
+}
 
 export interface Background {
   universities: string[];

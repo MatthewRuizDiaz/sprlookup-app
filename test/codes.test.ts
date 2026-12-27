@@ -3,7 +3,7 @@ import { requestSignInCode, verifySignInCode } from '../src/auth/signin';
 import { confirmRemoval, emailCarriesName, handleManualApproval, requestManualRemoval, requestRemoval } from '../src/data/removals';
 import { isRemoved } from '../src/data/store';
 import { findPeople } from '../src/lookup';
-import { USER_DAILY_LOOKUPS } from '../src/rules';
+import { USER_DAILY_SEARCHES } from '../src/rules';
 import { testEnv } from './setup';
 
 let sent: { to: string; subject: string; text: string; html?: string }[] = [];
@@ -84,7 +84,7 @@ describe('removal by work email', () => {
 describe('daily limit', () => {
   it('caps lookups per account', async () => {
     let last;
-    for (let i = 0; i <= USER_DAILY_LOOKUPS; i++) last = await findPeople(env, 'heavy', { input: 'Capco', reason: 'sales' });
+    for (let i = 0; i <= USER_DAILY_SEARCHES; i++) last = await findPeople(env, 'heavy', { input: 'Capco', page: i + 1 });
     expect(last).toMatchObject({ status: 'error' });
   });
 });
